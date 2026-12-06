@@ -9,8 +9,10 @@
  */
 
 import clsx from 'clsx'
+import { useSyncExternalStore } from 'react'
 import { IconGaugeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -20,7 +22,10 @@ import css from './ProgressPanelIcon.module.css'
 import './row-badge.css'
 
 /** Full props of the progress panel icon. */
-export type ProgressPanelIconProps = PropsRuntime<'sidebar.panellist'> & PropsLocale<typeof NS>
+export type ProgressPanelIconProps = PropsRuntime<'sidebar.panellist'> & PropsLocale<typeof NS> & {
+  /** Persisted unread marks; `undefined` before the host state loads. */
+  readonly unreadSource: HostObservable<ReadonlySet<SessionId> | undefined>
+}
 
 /**
  * Render the gauge glyph with the attention badge.
@@ -28,12 +33,13 @@ export type ProgressPanelIconProps = PropsRuntime<'sidebar.panellist'> & PropsLo
  * @returns the icon, badged while any Session runs or awaits a first view.
  */
 export function ProgressPanelIcon({
-  size, useSessions, useSessionStatus, useWorkspaces, t,
+  size, useSessions, useSessionStatus, useWorkspaces, unreadSource, t,
 }: ProgressPanelIconProps) {
   const badge = useSessions(list => list)
   const statuses = useSessionStatus(snapshot => snapshot)
   const workspaces = useWorkspaces(snapshot => snapshot)
-  const { counts } = deriveBoard(badge, statuses, workspaces)
+  const unreadMarks = useSyncExternalStore(unreadSource.subscribe, unreadSource.getSnapshot)
+  const { counts } = deriveBoard(badge, statuses, workspaces, undefined, unreadMarks)
   return (
     <span className={css.wrap}>
       <IconGaugeOutlineRegular size={size} />

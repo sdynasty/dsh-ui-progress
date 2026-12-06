@@ -183,3 +183,25 @@ describe('COMPLETION_LOG_STORAGE_KEY', () => {
     expect(COMPLETION_LOG_STORAGE_KEY).toBe('dsh.ui-progress.completion-log.v1')
   })
 })
+
+describe('completion log persisted unread marks', () => {
+  it('records an unread completion that has a persisted mark', () => {
+    const storage = memoryStorage()
+    const log = createCompletionLog(storage, () => 5000)
+    log.observe(listOf([summary('a')]), unread('a'), workspacesOf(), new Set([sid('a')]))
+    expect(log.source.getSnapshot().entries.map(entry => entry.sessionId)).toEqual([sid('a')])
+    expect(storage.writes).toHaveLength(1)
+  })
+
+  it('does not record a completion absent from persisted marks even when the host reports unread', () => {
+    const log = createCompletionLog(memoryStorage(), () => 5000)
+    log.observe(listOf([summary('a')]), unread('a'), workspacesOf(), new Set())
+    expect(log.source.getSnapshot().entries).toEqual([])
+  })
+
+  it('records an unread completion when persisted marks are undefined', () => {
+    const log = createCompletionLog(memoryStorage(), () => 5000)
+    log.observe(listOf([summary('a')]), unread('a'), workspacesOf(), undefined)
+    expect(log.source.getSnapshot().entries.map(entry => entry.sessionId)).toEqual([sid('a')])
+  })
+})

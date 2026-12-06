@@ -74,6 +74,8 @@ export function workspaceOfSession(
  * @param statuses - unified per-Session UI status facts.
  * @param workspaces - Workspace registry snapshot supplying the archive set.
  * @param runStarts - observed run-start instants (see run-clock); optional.
+ * @param unreadMarks - persisted unread Session ids; when present it is
+ * authoritative over the host `completionUnread` flag (see the unread store).
  * @returns running and completed-unviewed rows plus the badge counts.
  */
 export function deriveBoard(
@@ -81,6 +83,7 @@ export function deriveBoard(
   statuses: SessionStatusSnapshot,
   workspaces: WorkspaceSnapshot,
   runStarts?: ReadonlyMap<SessionId, number>,
+  unreadMarks?: ReadonlySet<SessionId>,
 ): BoardProjection {
   const archived = new Set<SessionId>(workspaces.archivedSessionIds)
   // Running direct children per parent, counted over the full byId map because
@@ -103,7 +106,9 @@ export function deriveBoard(
     const status = statuses.get(id)
     const pendingKind = status?.pendingInteraction?.kind
     const running = pendingKind !== undefined || (status?.running ?? summary.running)
-    const unread = status?.completionUnread === true
+    // A persisted unread mark is authoritative; before one is loaded (or with
+    // no host persistence) the live completion flag is the fallback.
+    const unread = unreadMarks?.has(id) ?? status?.completionUnread === true
     if (!running && !unread) continue
     rows.push({
       id,

@@ -5,7 +5,7 @@
  * log the registration observes from `apply`.
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -27,6 +27,8 @@ export interface ProgressBoardInjected extends SessionCardInjected {
     /** Run-start instants observed by the registration, bound to `useRunClock`. */
     readonly runClock: HostObservable<ReadonlyMap<SessionId, number>>
   }
+  /** Persisted unread marks; `undefined` before the host state loads. */
+  readonly unreadSource: HostObservable<ReadonlySet<SessionId> | undefined>
 }
 
 /** Root-scoped board props derived from the framework and injected actions. */
@@ -47,18 +49,19 @@ const RECENT_DEFAULT_COUNT = 10
  * @returns All/Running/Done sections with a shared Workspace filter; All leads.
  */
 export function ProgressBoardPage(props: ProgressBoardPageProps): ReactNode {
-  const { useSessions, useSessionStatus, useWorkspaces, useCompletionLog, useRunClock, onOpenSession, t } = props
+  const { useSessions, useSessionStatus, useWorkspaces, useCompletionLog, useRunClock, unreadSource, onOpenSession, t } = props
   const list = useSessions(snapshot => snapshot)
   const statuses = useSessionStatus(snapshot => snapshot)
   const workspaces = useWorkspaces(snapshot => snapshot)
   const log = useCompletionLog(snapshot => snapshot)
   const runStarts = useRunClock(snapshot => snapshot)
+  const unreadMarks = useSyncExternalStore(unreadSource.subscribe, unreadSource.getSnapshot)
   const [tab, setTab] = useState<BoardTab>('all')
   const [filter, setFilter] = useState<WorkspaceFilter>('all')
 
   const board = useMemo(
-    () => deriveBoard(list, statuses, workspaces, runStarts),
-    [list, statuses, workspaces, runStarts],
+    () => deriveBoard(list, statuses, workspaces, runStarts, unreadMarks),
+    [list, statuses, workspaces, runStarts, unreadMarks],
   )
   const inFilter = (workspaceId: WorkspaceId | undefined): boolean =>
     filter === 'all'

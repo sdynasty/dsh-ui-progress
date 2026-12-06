@@ -117,3 +117,42 @@ describe('deriveBoard', () => {
     expect(deriveBoard(list, statuses, workspacesOf([])).running[0]?.startedAt).toBeUndefined()
   })
 })
+
+describe('deriveBoard persisted unread marks', () => {
+  it('counts a persisted unread mark even when the host status is read', () => {
+    const statuses = new Map([
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: false }],
+    ]) as SessionStatusSnapshot
+    const board = deriveBoard(listOf([summary('a')]), statuses, workspacesOf([]), undefined, new Set([sid('a')]))
+    expect(board.unreadDone.map(row => row.id)).toEqual([sid('a')])
+    expect(board.counts.unreadDone).toBe(1)
+  })
+
+  it('excludes an unread host status when the persisted set omits the id', () => {
+    const statuses = new Map([
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: true }],
+    ]) as SessionStatusSnapshot
+    const board = deriveBoard(listOf([summary('a')]), statuses, workspacesOf([]), undefined, new Set())
+    expect(board.unreadDone).toEqual([])
+    expect(board.counts.unreadDone).toBe(0)
+  })
+
+  it('excludes a session absent from the persisted set with a read host status', () => {
+    const statuses = new Map([
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: false }],
+    ]) as SessionStatusSnapshot
+    const board = deriveBoard(listOf([summary('a')]), statuses, workspacesOf([]), undefined, new Set())
+    expect(board.unreadDone).toEqual([])
+    expect(board.counts.unreadDone).toBe(0)
+  })
+
+  it('uses host completion status when persisted marks are undefined', () => {
+    const statuses = new Map([
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: true }],
+      [sid('b'), { running: false, pendingInteraction: undefined, completionUnread: false }],
+    ]) as SessionStatusSnapshot
+    const board = deriveBoard(listOf([summary('a'), summary('b')]), statuses, workspacesOf([]), undefined, undefined)
+    expect(board.unreadDone.map(row => row.id)).toEqual([sid('a')])
+    expect(board.counts.unreadDone).toBe(1)
+  })
+})

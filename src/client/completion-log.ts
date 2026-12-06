@@ -51,11 +51,13 @@ export interface CompletionLog {
    * @param list - Host Session list snapshot.
    * @param statuses - unified per-Session UI status facts.
    * @param workspaces - Workspace registry snapshot supplying the archive set.
+   * @param unreadMarks - persisted unread ids; marks already recorded are not re-logged.
    */
   observe(
     list: SessionListState,
     statuses: SessionStatusSnapshot,
     workspaces: WorkspaceSnapshot,
+    unreadMarks?: ReadonlySet<SessionId>,
   ): void
 }
 
@@ -121,7 +123,7 @@ export function createCompletionLog(
         return () => { listeners.delete(listener) }
       },
     },
-    observe(list, statuses, workspaces) {
+    observe(list, statuses, workspaces, unreadMarks) {
       const archived = new Set<SessionId>(workspaces.archivedSessionIds)
       const cutoff = now() - MAX_AGE_MS
       let next = entries.filter(entry =>
@@ -134,7 +136,9 @@ export function createCompletionLog(
       const fresh: CompletionLogEntry[] = []
       for (const id of list.ids) {
         if (archived.has(id)) continue
-        if (statuses.get(id)?.completionUnread !== true) continue
+        // A persisted unread mark is authoritative; only unread rows are
+        // recorded (same expression as deriveBoard).
+        if (!(unreadMarks?.has(id) ?? statuses.get(id)?.completionUnread === true)) continue
         const summary = list.byId[id]
         if (summary === undefined || summary.origin === 'subagent') continue
         const existing = next.find(entry => entry.sessionId === id)
