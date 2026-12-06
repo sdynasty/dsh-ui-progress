@@ -31,15 +31,11 @@ function stateFile(): string {
   return join(process.env.DSH_PROFILE_DIR || join(homedir(), '.dsh'), 'ui-progress', 'state.json')
 }
 
-function normalizeIds(ids: string[]): string[] {
-  return [...new Set(ids.filter(id => id !== '').reverse())].reverse().slice(-MAX_IDS)
-}
-
 function readIds(): string[] {
   try {
     const parsed: unknown = JSON.parse(readFileSync(stateFile(), 'utf8'))
-    const unread = (parsed as { unread?: unknown } | null)?.unread
-    return normalizeIds(Array.isArray(unread) ? unread.filter((id): id is string => typeof id === 'string') : [])
+    const list = (parsed as { unread?: unknown } | null)?.unread
+    return (Array.isArray(list) ? list : []).filter((id): id is string => typeof id === 'string' && id !== '').slice(-MAX_IDS)
   } catch {
     return []
   }
@@ -103,10 +99,11 @@ export function apply(ctx: HostContext): void {
         sendJson(res, 400, { error: 'invalid unread flag' })
         return
       }
-      const ids = new Set(readIds())
-      if (unread) ids.add(sessionId)
-      else ids.delete(sessionId)
-      writeIds([...ids].slice(-MAX_IDS))
+      // Re-marking an existing id moves it to the end, so the MAX_IDS cap
+      // evicts the least recently marked entries first.
+      const current = readIds().filter(id => id !== sessionId)
+      if (unread) current.push(sessionId)
+      writeIds(current.slice(-MAX_IDS))
       sendJson(res, 200, { unread: readIds() })
     } catch (error) {
       ctx.logger?.warn?.(error instanceof Error ? error : new Error(String(error)))
