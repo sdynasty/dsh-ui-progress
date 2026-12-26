@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CompletionLogStorage } from '../src/client/completion-log.ts'
 import { createRunClock, RUN_CLOCK_STORAGE_KEY } from '../src/client/run-clock.ts'
@@ -55,7 +55,7 @@ describe('createRunClock', () => {
 
   it('counts pending interaction as running and ignores blank/subagent rows', () => {
     const clock = createRunClock(memoryStorage(), () => 1000)
-    const pending = new Map([[sid('p'), { running: false, pendingInteraction: { key: 'k', kind: 'approval', sessionId: sid('p') }, completionUnread: false }]]) as SessionStatusSnapshot
+    const pending = new Map([[sid('p'), { running: false, pendingInteraction: { key: 'k', kind: 'approval', sessionId: sid('p') }, completionUnread: false, completionFailed: false }]]) as SessionStatusSnapshot
     const list = listOf([
       summary('p'),
       summary('blank', { blank: true }),
