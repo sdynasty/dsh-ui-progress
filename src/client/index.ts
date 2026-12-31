@@ -16,10 +16,11 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { createBoardHistory, type BoardHistoryEnv } from './board-history.ts'
 import { createCompletionLog } from './completion-log.ts'
 import { createRunClock } from './run-clock.ts'
 import { en, NS, zh, type ProgressKey } from './locales.ts'
@@ -36,7 +37,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /** Required services: root snapshots, Workspace actions, dictionaries, and the Slot registry. */
-export const inject = ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'uiSession']
+export const inject = ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'uiSession', 'uiSession.sessionStatus', 'layout']
 
 /**
  * Register the sidebar entry, the board panel, and the completion observation.
@@ -66,17 +67,38 @@ export function apply(ctx: ClientContext): void {
     ]
     return () => { for (const dispose of off) dispose() }
   }, 'ui-progress: completion observation')
-  const onOpenSession = (id: SessionId): void => {
-    // Archived rows are hidden by the derivation, so a card is always openable.
-    ctx.uiWorkspace.openSession(id)
+  const historyEnv: BoardHistoryEnv = {
+    getHref: () => window.location.href,
+    pushState: (url) => { window.history.pushState(window.history.state, '', url) },
+    replaceState: (url) => { window.history.replaceState(window.history.state, '', url) },
+    onPopState: (listener) => {
+      window.addEventListener('popstate', listener)
+      return () => { window.removeEventListener('popstate', listener) }
+    },
+    setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+    clearTimeout: (handle) => { window.clearTimeout(handle as number) },
   }
+  const boardHistory = createBoardHistory({
+    panelId: PANEL_ID,
+    getActivePanel: () => ctx.layout.panelInfo.getSnapshot().activePanelId,
+    subscribePanel: (listener) => ctx.layout.panelInfo.subscribe(listener),
+    selectPanel: (id) => { ctx.layout.selectPanel(id as MainPanelId | null) },
+    openSession: (id) => {
+      // Archived rows are hidden by the derivation, so a card is always openable.
+      ctx.uiWorkspace.openSession(id)
+    },
+    beginNavigation: () => { ctx.layout.beginNavigation() },
+    getSessions: () => ctx.sessions.list.getSnapshot(),
+    env: historyEnv,
+  })
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
     locale: NS,
     inject: (): ProgressBoardInjected => ({
-      hooks: { completionLog: log.source, runClock: runClock.source },
-      onOpenSession,
+      hooks: { completionLog: log.source, runClock: runClock.source, boardView: boardHistory.source },
+      onOpenSession: boardHistory.openSessionFromBoard,
+      onSelectBoardView: boardHistory.selectView,
     }),
   }, ProgressBoardPage))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -86,4 +108,8 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     label: () => t('panel.label'),
   }, ProgressPanelIcon))
+  ctx.effect(() => {
+    boardHistory.start()
+    return () => { boardHistory.dispose() }
+  }, 'ui-progress: board URL history')
 }

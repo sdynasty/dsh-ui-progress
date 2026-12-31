@@ -10,13 +10,16 @@ import { SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { deriveBoard, type BoardSession } from './board-model.ts'
+import type { BoardTab, BoardViewState } from './board-url.ts'
 import type { CompletionLogSnapshot } from './completion-log.ts'
 import { NS } from './locales.ts'
 import { SessionCard, type SessionCardInjected } from './SessionCard.tsx'
+import { buildSessionHref } from './session-link.ts'
 import css from './ProgressBoardPage.module.css'
 
 /** Injected completion history, run clock, and Session navigation for the board page. */
@@ -26,17 +29,17 @@ export interface ProgressBoardInjected extends SessionCardInjected {
     readonly completionLog: HostObservable<CompletionLogSnapshot>
     /** Run-start instants observed by the registration, bound to `useRunClock`. */
     readonly runClock: HostObservable<ReadonlyMap<SessionId, number>>
+    /** URL-synced tab and Workspace filter, bound to `useBoardView`. */
+    readonly boardView: HostObservable<BoardViewState>
   }
+  /** Apply a tab/filter change to the shared view state and push its URL. */
+  readonly onSelectBoardView: (next: BoardViewState) => void
 }
 
 /** Root-scoped board props derived from the framework and injected actions. */
 export type ProgressBoardPageProps = PropsRuntime<'main'>
   & InjectFace<ProgressBoardInjected>
   & PropsLocale<typeof NS>
-
-type BoardTab = 'all' | 'running' | 'done'
-/** Workspace filter value: a registry id, the ungrouped bucket, or every Workspace. */
-type WorkspaceFilter = WorkspaceId | 'ungrouped' | 'all'
 
 /** Cards the Done section shows before the Show-more toggle. */
 const RECENT_DEFAULT_COUNT = 10
@@ -47,14 +50,24 @@ const RECENT_DEFAULT_COUNT = 10
  * @returns All/Running/Done sections with a shared Workspace filter; All leads.
  */
 export function ProgressBoardPage(props: ProgressBoardPageProps): ReactNode {
-  const { useSessions, useSessionStatus, useWorkspaces, useCompletionLog, useRunClock, onOpenSession, t } = props
+  const { useSessions, useSessionStatus, useWorkspaces, useCompletionLog, useRunClock, useBoardView, onOpenSession, onSelectBoardView, t } = props
   const list = useSessions(snapshot => snapshot)
   const statuses = useSessionStatus(snapshot => snapshot)
   const workspaces = useWorkspaces(snapshot => snapshot)
   const log = useCompletionLog(snapshot => snapshot)
   const runStarts = useRunClock(snapshot => snapshot)
-  const [tab, setTab] = useState<BoardTab>('all')
-  const [filter, setFilter] = useState<WorkspaceFilter>('all')
+  const boardView = useBoardView(snapshot => snapshot)
+  const { tab } = boardView
+  // A bookmarked filter naming a Workspace that no longer exists degrades to
+  // every Workspace once the registry has loaded, rather than an empty board.
+  const filter = boardView.filter !== 'all'
+    && boardView.filter !== 'ungrouped'
+    && workspaces.items.length > 0
+    && !workspaces.items.some(item => item.workspaceId === boardView.filter)
+    ? 'all'
+    : boardView.filter
+  const allSessionIds = list.ids
+  const baseHref = typeof window !== 'undefined' ? window.location.href : 'https://dsh.local/'
 
   const board = useMemo(
     () => deriveBoard(list, statuses, workspaces, runStarts),
@@ -102,6 +115,7 @@ export function ProgressBoardPage(props: ProgressBoardPageProps): ReactNode {
     <SessionCard
       key={row.id}
       row={row}
+      href={buildSessionHref(baseHref, row.id, row.title, allSessionIds)}
       workspaceLabel={workspaceTitle(row.workspaceId)}
       unread={opts.unread}
       timePrefix={opts.timePrefix}
@@ -156,7 +170,7 @@ export function ProgressBoardPage(props: ProgressBoardPageProps): ReactNode {
         <SegmentedTabs<BoardTab>
           label={t('tabs.aria')}
           value={tab}
-          onChange={setTab}
+          onChange={(nextTab) => { onSelectBoardView({ tab: nextTab, filter: boardView.filter }) }}
           items={[
             {
               value: 'all',
@@ -182,7 +196,7 @@ export function ProgressBoardPage(props: ProgressBoardPageProps): ReactNode {
           className={css.filter}
           aria-label={t('filter.aria')}
           value={filter}
-          onChange={(event) => { setFilter(event.target.value as WorkspaceFilter) }}
+          onChange={(event) => { onSelectBoardView({ tab, filter: event.target.value }) }}
         >
           <option value="all">{t('filter.all')}</option>
           {workspaces.items.map(item => (
