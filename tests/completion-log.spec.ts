@@ -7,7 +7,7 @@ import {
   type CompletionLogStorage,
 } from '../src/client/completion-log.ts'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 
 const sid = (id: string): SessionId => id as SessionId
 
@@ -51,7 +51,7 @@ function workspacesOf(archived: string[] = []): WorkspaceSnapshot {
 }
 
 function unread(id: string): SessionStatusSnapshot {
-  return new Map([[sid(id), { running: false, pendingInteraction: undefined, completionUnread: true }]])
+  return new Map([[sid(id), { running: false, pendingInteraction: undefined, completionUnread: true, completionFailed: false }]])
 }
 
 describe('createCompletionLog', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { deriveBoard, workspaceOfSession } from '../src/client/board-model.ts'
@@ -69,8 +69,9 @@ describe('deriveBoard', () => {
         running: true,
         pendingInteraction: { key: 'k1', kind: 'approval', sessionId: sid('pending') },
         completionUnread: false,
+        completionFailed: false,
       }],
-      [sid('done'), { running: false, pendingInteraction: undefined, completionUnread: true }],
+      [sid('done'), { running: false, pendingInteraction: undefined, completionUnread: true, completionFailed: false }],
     ]) as SessionStatusSnapshot
     const board = deriveBoard(list, statuses, workspacesOf([{ id: 'ws1', sessionIds: ['running'] }]))
     expect(board.running.map(row => row.id)).toEqual([sid('pending'), sid('running')])
@@ -109,7 +110,7 @@ describe('deriveBoard', () => {
   it('carries the observed run-start instant on running rows only', () => {
     const list = listOf([summary('a', { running: true }), summary('b')])
     const statuses = new Map([
-      [sid('b'), { running: false, pendingInteraction: undefined, completionUnread: true }],
+      [sid('b'), { running: false, pendingInteraction: undefined, completionUnread: true, completionFailed: false }],
     ]) as SessionStatusSnapshot
     const board = deriveBoard(list, statuses, workspacesOf([]), new Map([[sid('a'), 1234], [sid('b'), 5678]]))
     expect(board.running[0]?.startedAt).toBe(1234)
@@ -121,7 +122,7 @@ describe('deriveBoard', () => {
 describe('deriveBoard persisted unread marks', () => {
   it('counts a persisted unread mark even when the host status is read', () => {
     const statuses = new Map([
-      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: false }],
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }],
     ]) as SessionStatusSnapshot
     const board = deriveBoard(listOf([summary('a')]), statuses, workspacesOf([]), undefined, new Set([sid('a')]))
     expect(board.unreadDone.map(row => row.id)).toEqual([sid('a')])
@@ -130,7 +131,7 @@ describe('deriveBoard persisted unread marks', () => {
 
   it('excludes an unread host status when the persisted set omits the id', () => {
     const statuses = new Map([
-      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: true }],
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: true, completionFailed: false }],
     ]) as SessionStatusSnapshot
     const board = deriveBoard(listOf([summary('a')]), statuses, workspacesOf([]), undefined, new Set())
     expect(board.unreadDone).toEqual([])
@@ -139,7 +140,7 @@ describe('deriveBoard persisted unread marks', () => {
 
   it('excludes a session absent from the persisted set with a read host status', () => {
     const statuses = new Map([
-      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: false }],
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }],
     ]) as SessionStatusSnapshot
     const board = deriveBoard(listOf([summary('a')]), statuses, workspacesOf([]), undefined, new Set())
     expect(board.unreadDone).toEqual([])
@@ -148,8 +149,8 @@ describe('deriveBoard persisted unread marks', () => {
 
   it('uses host completion status when persisted marks are undefined', () => {
     const statuses = new Map([
-      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: true }],
-      [sid('b'), { running: false, pendingInteraction: undefined, completionUnread: false }],
+      [sid('a'), { running: false, pendingInteraction: undefined, completionUnread: true, completionFailed: false }],
+      [sid('b'), { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }],
     ]) as SessionStatusSnapshot
     const board = deriveBoard(listOf([summary('a'), summary('b')]), statuses, workspacesOf([]), undefined, undefined)
     expect(board.unreadDone.map(row => row.id)).toEqual([sid('a')])
