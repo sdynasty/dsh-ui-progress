@@ -1,7 +1,8 @@
 /**
  * One Session card on the progress board: status dot, title, Workspace chip,
  * and a metadata line carrying pending-interaction, subagent, and recency
- * facts. Presentational only; every fact arrives through props.
+ * facts. Presentational only; every fact arrives through props. The card itself
+ * is a real `<a href>` link so browser extensions can recognize and open it.
  */
 
 import type { ReactNode } from 'react'
@@ -11,6 +12,7 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from './locales.ts'
 import type { BoardSession } from './board-model.ts'
 import { elapsedPhrase, relativePhrase, useTickingNow } from './relative-time.ts'
+import { handleSessionLinkClick } from './session-link.ts'
 import css from './SessionCard.module.css'
 
 /** Injected actions a card needs from its owning registration. */
@@ -25,6 +27,8 @@ export interface SessionCardInjected {
 /** Card props: the row facts, the Workspace label, and localized copy. */
 export type SessionCardProps = InjectFace<SessionCardInjected> & PropsLocale<typeof NS> & {
   readonly row: BoardSession
+  /** Shareable session URL carried on the card's `<a href>`. */
+  readonly href: string
   /** Workspace chip text; localized Ungrouped label when absent. */
   readonly workspaceLabel: string
   /** Render the unviewed-completion treatment (green leading edge). */
@@ -36,10 +40,10 @@ export type SessionCardProps = InjectFace<SessionCardInjected> & PropsLocale<typ
 /**
  * Render one Session card.
  * @param props - row facts, Workspace label, copy seat, and the open action.
- * @returns a button row; pending interaction outranks the running spinner.
+ * @returns an anchor card; pending interaction outranks the running spinner.
  */
 export function SessionCard({
-  row, workspaceLabel, unread, timePrefix, onOpenSession, t,
+  row, href, workspaceLabel, unread, timePrefix, onOpenSession, t,
 }: SessionCardProps): ReactNode {
   const now = useTickingNow()
   const dot: StateDotState = row.pendingKind !== undefined
@@ -75,11 +79,12 @@ export function SessionCard({
       : t(`meta.${timePrefix}.${phrase.kind}`, { count: phrase.count })
   }
   return (
-    <button
-      type="button"
+    <a
+      href={href}
       className={clsx(css.card, unread && css.unread)}
-      onClick={() => { onOpenSession(row.id) }}
+      onClick={(event) => { handleSessionLinkClick(event, () => { onOpenSession(row.id) }) }}
       aria-label={t('card.open', { title: row.title })}
+      data-session-id={row.id}
     >
       <span className={css.head}>
         <StateDot state={dot} size={10} className={css.dot} />
@@ -97,6 +102,6 @@ export function SessionCard({
         )}
         <span className={css.time}>{timeLabel}</span>
       </span>
-    </button>
+    </a>
   )
 }

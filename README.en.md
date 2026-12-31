@@ -15,7 +15,21 @@ A cross-workspace session progress board for the [DeepSeek Harness](https://gith
 - **Done** — sessions that finished while unselected stay on top until viewed (green marker); everything else flows into **Recently completed** (newest first, 10 shown with a *Show more* toggle).
 - **Three-tone badge** — blue: work running only; green: unviewed completions waiting; amber: a session is waiting on you (highest priority).
 - **Workspace filter** — one dropdown filters every section (including an *Ungrouped* bucket). It is a filter, not a third tab: the native sidebar already owns workspace-grouped browsing.
-- Clicking a card opens the session directly (`ctx.uiWorkspace.openSession`).
+- Each card is a real `<a href>` link (`?session=<short-session-id>&title=<title>`, matching the default `dsh-session-title-link` URL format with no board `progress` param): plain left-click opens the session in place (`ctx.uiWorkspace.openSession`, no page reload); middle-click, Ctrl/Cmd/Shift-click, the browser's "Open Link in New Tab" menu item, and link-aware browser extensions (such as Vimium hints) treat it as a native link.
+- **URL & browser Back/Forward sync** — the sidebar Progress entry, tab switches, the Workspace filter, and session cards all update the address bar and push real browser history, so the mouse Back button works naturally (see below).
+
+## URL and browser Back/Forward
+
+| Action | Address bar | History |
+|---|---|---|
+| Click sidebar **Progress** entry | `?progress=<tab>` (e.g. `?progress=all`, or last selected tab) | `pushState` |
+| Switch **All / Running / Done** | `progress` becomes `all` / `running` / `done` | `pushState` |
+| Change Workspace filter | Writes `progressWs=<workspaceId\|ungrouped>` (omitted for `all`) | `pushState` |
+| Left-click a card (or a sidebar session while on the board) | Clean `?session=<short-id>&title=<title>` (no `progress` params) | `pushState` |
+
+- After opening a session from the board, pressing the **mouse Back button** (or browser Back / `Alt+←`) returns to the board with its exact tab and Workspace filter restored; further Backs step through earlier board states and back to the session you started from. Mouse Forward works symmetrically.
+- Opening or refreshing `?progress=running` directly lands on the board at that tab — shareable and bookmarkable. Unrelated query params (`token`) and the hash are preserved.
+- Coexists with `dsh-session-title-link`: its `replaceState` writes never create extra history entries, and a valid `progress` parameter always wins over `session` when deciding whether to show the board (on refresh and on Back/Forward).
 
 Everything derives from root framework snapshots (`useSessions` / `useSessionStatus` / `useWorkspaces`) through a single pure projection (`deriveBoard`), so the badge and the page can never disagree. Completion history is viewing state persisted to `localStorage` (capped at 50 entries / 30 days), as are run-start instants so reloads keep elapsed times honest, pruned when a session is archived or forgotten by the host.
 
@@ -41,6 +55,7 @@ Refresh the web UI after installing; the **Progress** icon appears in the sideba
 - No todo/goal progress bars on cards yet: those facts are session-scoped and need a new `SessionProjectionMap` member on the host to reach a root-scope panel — the intended follow-up seam.
 - Completion history lives in the browser's `localStorage`: it does not follow you across devices, and completions that happen while the client is closed are backfilled as *unviewed* at next launch.
 - Pending-interaction kinds beyond `approval` / `question` / `plan-review` fall back to a generic "Action needed" label.
+- Card `href`s use `?session=...&title=...` query parameters (board `progress` params stripped). Opening in place (plain click) needs nothing else; opening a card link in a **new tab** and landing on that exact session requires [`dsh-session-title-link`](https://github.com/ramwin/dsh-session-title-link) to resolve the deep link (without it, a new tab opens the DSH home view without selecting that session). The board's own `?progress=...` links work without that plugin.
 
 ## Development
 
